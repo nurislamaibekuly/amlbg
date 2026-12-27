@@ -170,4 +170,93 @@ const FULLSCREEN_VS = [
     '}'
   ].join('\n');
 
-export { FULLSCREEN_VS, BLEND_FS, ROTATE_VS, ROTATE_FS, BLUR_FS, PINCH_VS, PINCH_FS };
+  const TVOS_SATURATE = [
+    'vec3 saturateBy(vec3 c, float amount) {',
+    '  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, amount);',
+    '}'
+  ].join('\n');
+
+  const TVOS_ROTATE_VS = [
+    '#version 300 es',
+    'uniform mat4 uModels[4];',
+    'uniform float uAlphas[4];',
+    'out vec2 vUv;',
+    'out float vAlpha;',
+    'void main() {',
+    '  vec2 corners[6] = vec2[6](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));',
+    '  vUv = corners[gl_VertexID];',
+    '  vAlpha = uAlphas[gl_InstanceID];',
+    '  gl_Position = uModels[gl_InstanceID] * vec4(vUv * 2.0 - 1.0, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  const TVOS_ROTATE_FS = [
+    '#version 300 es',
+    'precision highp float;',
+    'in vec2 vUv;',
+    'in float vAlpha;',
+    'uniform sampler2D uTexture;',
+    'uniform float uSaturation;',
+    'uniform float uLift;',
+    'out vec4 outColor;',
+    TVOS_SATURATE,
+    'void main() {',
+    '  vec3 c = saturateBy(texture(uTexture, vUv).rgb, uSaturation);',
+    '  c = mix(c, min(vec3(1.0), 1.0 / max(1.0 - c, 0.005)), uLift);',
+    // The app writes to an 8-bit target, so out-of-range colours are cut here before the blur.
+    '  outColor = vec4(clamp(c, 0.0, 1.0), vAlpha);',
+    '}'
+  ].join('\n');
+
+  const TVOS_PINCH_VS = [
+    '#version 300 es',
+    'layout(location = 0) in vec2 aUv;',
+    'layout(location = 2) in vec2 aTo;',
+    'uniform float uCrop;',
+    'out vec2 vUv;',
+    'void main() {',
+    // Metal textures start at the top, GL textures at the bottom.
+    '  vUv = (vec2(aUv.x, 1.0 - aUv.y) - 0.5) * uCrop + 0.5;',
+    '  gl_Position = vec4(aTo, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  const TVOS_PINCH_FS = [
+    '#version 300 es',
+    'precision highp float;',
+    'in vec2 vUv;',
+    'uniform sampler2D uTexture;',
+    'uniform float uSaturation;',
+    'uniform float uBlackScrim;',
+    'uniform float uWhiteScrim;',
+    'uniform vec2 uRange;',
+    'uniform float uGrain;',
+    'uniform float uFrame;',
+    'uniform float uHeight;',
+    'uniform vec2 uShading;',
+    'uniform float uBrightness;',
+    'out vec4 outColor;',
+    TVOS_SATURATE,
+    'float hash(vec3 p) {',
+    '  p = fract(p * 0.1031);',
+    '  p += dot(p, p.zyx + 31.32);',
+    '  return fract((p.x + p.y) * p.z);',
+    '}',
+    // The app sums noise at sizes 512 to 1, weighted by size. The largest ones carry nearly all of it.
+    'float noise(vec3 p) {',
+    '  return (hash(p) * 8.0 + hash(p + 17.3) * 4.0 + hash(p + 41.7) * 2.0 + hash(p + 73.1)) / 15.0;',
+    '}',
+    'void main() {',
+    '  vec3 c = min(saturateBy(texture(uTexture, vUv).rgb, uSaturation), 0.995);',
+    '  c = mix(c, vec3(0.0), uBlackScrim);',
+    '  c = mix(c, vec3(1.0), uWhiteScrim);',
+    '  c = clamp(c, uRange.x, uRange.y);',
+    '  c = mix(c, vec3(1.0), noise(vec3(gl_FragCoord.xy, uFrame)) * uGrain);',
+    '  float y = 1.0 - gl_FragCoord.y / uHeight;',
+    '  c *= 1.0 - uShading.x * 0.65 * clamp((y - 0.682407) / 0.317593, 0.0, 1.0);',
+    '  c *= 1.0 - uShading.y * 0.5 * clamp((y - 0.355556) / 0.540741, 0.0, 1.0);',
+    '  outColor = vec4(clamp(c * uBrightness, 0.0, 1.0), 1.0);',
+    '}'
+  ].join('\n');
+
+export { FULLSCREEN_VS, BLEND_FS, ROTATE_VS, ROTATE_FS, BLUR_FS, PINCH_VS, PINCH_FS, TVOS_ROTATE_VS, TVOS_ROTATE_FS, TVOS_PINCH_VS, TVOS_PINCH_FS };

@@ -3,11 +3,13 @@
  */
 
 import { SpectrumPower, blurRadius, saturation } from '../core/spectrum.js';
-import { makePinchMesh } from '../mesh/pinch.js';
+import { TvosPipeline } from '../core/tvos.js';
+import { makePinchMesh, makeTvosPinchMesh } from '../mesh/pinch.js';
 import { createProgram, createRenderTexture, deleteRenderTexture } from '../render/gl.js';
 import { BLEND_FS, BLUR_FS, FULLSCREEN_VS, PINCH_FS, PINCH_VS, ROTATE_FS, ROTATE_VS } from '../render/shaders.js';
-import { BLEND_SIZE, BLUR_DOWNSAMPLE, DEFAULT_PARAMETERS, FALLBACK_PALETTE, MAX_BLUR_RADIUS, blurRadiusPointsPerSecond, instanceScrimStep, transitionDuration, warpPeriodDivisor } from '../scene/defaults.js';
+import { BLEND_SIZE, BLUR_DOWNSAMPLE, DEFAULT_PARAMETERS, FALLBACK_PALETTE, MAX_BLUR_RADIUS, STYLE_PARAMETERS, blurRadiusPointsPerSecond, instanceScrimStep, transitionDuration, warpPeriodDivisor } from '../scene/defaults.js';
 import { instanceMatrix } from '../scene/models.js';
+import { TVOS, TVOS_SHADINGS } from '../scene/tvos.js';
 import { clamp, easeInOut, easeOut } from '../util/math.js';
 import { makePaletteImage, normalizePalette, sourceSize, toDrawable } from '../util/palette.js';
 import { seedFromString } from '../util/seed.js';
@@ -32,7 +34,8 @@ class MeshBackdrop {
         gl.getExtension('EXT_color_buffer_float') ||
         gl.getExtension('EXT_color_buffer_half_float')
       );
-      this.parameters = Object.assign({}, DEFAULT_PARAMETERS, options.parameters || {});
+      const initial = options.parameters || {};
+      this.parameters = Object.assign({}, DEFAULT_PARAMETERS, STYLE_PARAMETERS[initial.style], initial);
       this._normalizeParameters();
       this.palette = normalizePalette(options.palette || FALLBACK_PALETTE);
       this._seedName = options.seed != null ? String(options.seed) : null;
@@ -54,6 +57,7 @@ class MeshBackdrop {
         if (this._reduceMotionQuery.addEventListener) this._reduceMotionQuery.addEventListener('change', this._onReducedMotion);
         else if (this._reduceMotionQuery.addListener) this._reduceMotionQuery.addListener(this._onReducedMotion);
       }
+      this.tvos = null;
       this._buildPrograms();
       this._buildFixedTargets();
       this._initMesh();
@@ -95,6 +99,8 @@ class MeshBackdrop {
 
     _normalizeParameters() {
       const p = this.parameters;
+      if (!Object.hasOwn(STYLE_PARAMETERS, p.style)) p.style = 'default';
+      if (!TVOS_SHADINGS.includes(p.shading)) p.shading = 'none';
       if (p.motion !== 'auto' && p.motion !== 'subdued' && p.motion !== 'exciting') p.motion = 'auto';
       p.speed = Number(p.speed);
       p.blurScale = Number(p.blurScale);
@@ -211,7 +217,9 @@ class MeshBackdrop {
     }
 
     _rebuildMesh(landscape) {
-      const mesh = makePinchMesh(landscape, this.meshSeed, this.parameters.pinchStrength);
+      const mesh = this._isTvos()
+        ? makeTvosPinchMesh(this.meshSeed, this.parameters.pinchStrength)
+        : makePinchMesh(landscape, this.meshSeed, this.parameters.pinchStrength);
       const gl = this.gl;
       gl.bindVertexArray(this.meshVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.meshVbo);
@@ -310,8 +318,10 @@ class MeshBackdrop {
     setParameters(values) {
       if (!values) return;
       const previous = this.parameters;
-      this.parameters = Object.assign({}, previous, values);
+      const styleValues = values.style && values.style !== previous.style ? STYLE_PARAMETERS[values.style] : null;
+      this.parameters = Object.assign({}, previous, styleValues, values);
       this._normalizeParameters();
+      if (this.parameters.style !== previous.style) this.meshDirty = true;
       if (this.parameters.pinchStrength !== previous.pinchStrength) this.meshDirty = true;
       if (this.parameters.renderScale !== previous.renderScale) this._resize(true);
     }
@@ -348,6 +358,10 @@ class MeshBackdrop {
       this._renderFrame(dt == null ? 1 / 60 : dt);
     }
 
+    _isTvos() {
+      return this.parameters.style === 'tvos';
+    }
+
     _resolvedIntensity() {
       if (this.parameters.motion === 'subdued') return false;
       if (this.parameters.motion === 'exciting') return true;
@@ -364,6 +378,12 @@ class MeshBackdrop {
         (Number(energy[3]) || 0) * reactivity,
         (Number(energy[2]) || 0) * reactivity
       ];
+      if (this._isTvos()) {
+        if (!this.tvos) this.tvos = new TvosPipeline(this.gl, this.halfFloat);
+        this.tvos.advance(dt, input[0], input[1], this.parameters.shading);
+        this.crossfadeProgress = Math.min(1, this.crossfadeProgress + dt / TVOS.crossfadeSeconds);
+        return;
+      }
       this.spectrum.update(input, dt);
       const exciting = this._resolvedIntensity();
       this.power = this.spectrum.power(exciting ? 1 : 0.2);
@@ -422,7 +442,8 @@ class MeshBackdrop {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.currentArtwork);
         gl.uniform1i(u.current, 1);
-        gl.uniform1f(u.mix, this.previousArtwork ? easeOut(this.crossfadeProgress) : 1);
+        const progress = this._isTvos() ? this.crossfadeProgress : easeOut(this.crossfadeProgress);
+        gl.uniform1f(u.mix, this.previousArtwork ? progress : 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
         this.blendRendered = true;
@@ -533,6 +554,18 @@ class MeshBackdrop {
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.SCISSOR_TEST);
       if (!this._drawBlendIfNeeded()) return;
+      if (this._isTvos()) {
+        this.tvos.draw({
+          artwork: this.blend.texture,
+          meshVao: this.meshVao,
+          meshIndexCount: this.meshIndexCount,
+          time: this.time,
+          width,
+          height,
+          parameters: this.parameters
+        });
+        return;
+      }
       this._drawRotate(width, height);
       const cssWidth = this.canvas.clientWidth || width;
       this._drawBlur(width / cssWidth);
@@ -551,6 +584,8 @@ class MeshBackdrop {
       const gl = this.gl;
       if (this.currentArtwork) gl.deleteTexture(this.currentArtwork);
       if (this.incomingArtwork) gl.deleteTexture(this.incomingArtwork);
+      if (this.tvos) this.tvos.destroy();
+      this.tvos = null;
       deleteRenderTexture(gl, this.blend);
       deleteRenderTexture(gl, this.hold);
       deleteRenderTexture(gl, this.rotation);

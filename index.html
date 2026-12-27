@@ -77,6 +77,8 @@ td .def{color:var(--faint);font:12px var(--mono)}
 .swatches{display:grid;grid-template-columns:repeat(4,1fr);height:40px;margin-bottom:16px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
 .swatch{height:100%}
 .segment{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:16px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.segment.halves{grid-template-columns:repeat(2,1fr)}
+[data-only][hidden]{display:none}
 .segment button{padding:8px 4px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
 .segment button+button{border-left:1px solid var(--line)}
 .segment button:hover{color:#fff}
@@ -149,6 +151,7 @@ td .def{color:var(--faint);font:12px var(--mono)}
         <li><h3>Reference-matched gaussian blur</h3><p>Separable two-pass kernel with zero edge clamping, half-texel sigma quantization and half-float intermediates — numerically verified against the original.</p></li>
         <li><h3>Catmull-Clark pinch mesh</h3><p>Seeded control grids — 5 landscape and 5 portrait pairs — subdivided twice into a smooth warp that breathes with the music.</p></li>
         <li><h3>Palette extraction &amp; grade</h3><p>Dominant and accent colours are pulled from your artwork, then drive the saturation grade, scrims and an ordered dither.</p></li>
+        <li><h3>tvOS style</h3><p>The Apple TV Now Playing backdrop: four spinning layers, a fixed warp and shading behind the controls. Switch to it live with one parameter.</p></li>
         <li><h3>Audio-reactive spectrum</h3><p>Feed a four-band energy spectrum and the backdrop scales, warps and transitions with it — or run it in simulated mode.</p></li>
       </ul>
     </div>
@@ -211,13 +214,15 @@ http://127.0.0.1:8000/</code></pre></div>
       <table>
         <thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
         <tbody>
+          <tr><td>style</td><td><span class="type">'default' | 'tvos'</span></td><td><span class="def">'default'</span></td><td>Which backdrop to draw. <code>tvos</code> is the Apple TV one; it ignores <code>motion</code>, <code>isBehindLyrics</code> and <code>colorGrade</code>. Switching resets both scrims to the style’s own values.</td></tr>
+          <tr><td>shading</td><td><span class="type">'none' | 'bar' | 'controls'</span></td><td><span class="def">'none'</span></td><td><code>tvos</code> only: darkens the bottom behind a playback bar or the full controls.</td></tr>
           <tr><td>motion</td><td><span class="type">'auto' | 'subdued' | 'exciting'</span></td><td><span class="def">'auto'</span></td><td>Intensity preset; <code>auto</code> follows <code>isBehindLyrics</code>.</td></tr>
           <tr><td>speed</td><td><span class="type">number</span></td><td><span class="def">1</span></td><td>Time scale for rotation and warp.</td></tr>
           <tr><td>blurScale</td><td><span class="type">number</span></td><td><span class="def">1</span></td><td>Multiplier on the bloom radius.</td></tr>
           <tr><td>saturationScale</td><td><span class="type">number</span></td><td><span class="def">1</span></td><td>Multiplier on colour saturation.</td></tr>
           <tr><td>brightness</td><td><span class="type">number</span></td><td><span class="def">1</span></td><td>Output brightness.</td></tr>
-          <tr><td>blackScrim</td><td><span class="type">number</span></td><td><span class="def">0.5</span></td><td>Dark overlay strength for legibility.</td></tr>
-          <tr><td>whiteScrim</td><td><span class="type">number</span></td><td><span class="def">0.1</span></td><td>Light overlay strength.</td></tr>
+          <tr><td>blackScrim</td><td><span class="type">number</span></td><td><span class="def">0.5, tvos 0.4</span></td><td>Dark overlay strength for legibility.</td></tr>
+          <tr><td>whiteScrim</td><td><span class="type">number</span></td><td><span class="def">0.1, tvos 0.05</span></td><td>Light overlay strength.</td></tr>
           <tr><td>audioReactivity</td><td><span class="type">number</span></td><td><span class="def">1</span></td><td>How strongly energy affects scale and warp.</td></tr>
           <tr><td>pinchStrength</td><td><span class="type">number</span></td><td><span class="def">1</span></td><td>Warp intensity, <code>0…1</code>.</td></tr>
           <tr><td>colorGrade</td><td><span class="type">boolean</span></td><td><span class="def">true</span></td><td>Apply the palette grade + dither.</td></tr>
@@ -253,6 +258,7 @@ http://127.0.0.1:8000/</code></pre></div>
           <tr><td>extractPalette</td><td><span class="type">(source, sampleSide) =&gt; palette</span></td><td>Quantise artwork colours into dominant + accents.</td></tr>
           <tr><td>fallbackPalette</td><td><span class="type">palette</span></td><td>The built-in default palette.</td></tr>
           <tr><td>pairIndex</td><td><span class="type">(seed) =&gt; 0…4</span></td><td>Which mesh pair a seed selects.</td></tr>
+          <tr><td>tvosShapeIndex</td><td><span class="type">(seed) =&gt; 0…2</span></td><td>Which warp shape a seed selects in the <code>tvos</code> style.</td></tr>
           <tr><td>seedFromString</td><td><span class="type">(value) =&gt; bigint</span></td><td>FNV-style deterministic string hash.</td></tr>
           <tr><td>makePinchMesh</td><td><span class="type">(landscape, seed, strength) =&gt; mesh</span></td><td>Build the warp mesh: <code>{ vertices, indices, width }</code>.</td></tr>
           <tr><td>version</td><td><span class="type">string</span></td><td>Library version.</td></tr>
@@ -269,7 +275,16 @@ http://127.0.0.1:8000/</code></pre></div>
     <div class="play">
       <div class="playground">
         <div class="swatches" id="swatches" aria-label="Cover palette"></div>
-        <div class="segment" role="group" aria-label="Motion">
+        <div class="segment halves" role="group" aria-label="Style">
+          <button data-style="default" class="active">Default</button>
+          <button data-style="tvos">tvOS</button>
+        </div>
+        <div class="segment" role="group" aria-label="Shading" data-only="tvos" hidden>
+          <button data-shading="none" class="active">No shading</button>
+          <button data-shading="bar">Bar</button>
+          <button data-shading="controls">Controls</button>
+        </div>
+        <div class="segment" role="group" aria-label="Motion" data-only="default">
           <button data-motion="auto">Auto</button>
           <button data-motion="subdued">Subdued</button>
           <button data-motion="exciting" class="active">Exciting</button>
@@ -281,7 +296,7 @@ http://127.0.0.1:8000/</code></pre></div>
         <label class="slider"><span>Render scale</span><output id="scaleOut">0.50</output><input id="scale" type="range" min="0.25" max="1" step="0.05" value="0.5"></label>
         <div class="toggles">
           <label class="toggle"><input id="audio" type="checkbox"> Simulated audio energy</label>
-          <label class="toggle"><input id="lyrics" type="checkbox"> Behind lyrics (auto becomes exciting)</label>
+          <label class="toggle" data-only="default"><input id="lyrics" type="checkbox"> Behind lyrics (auto becomes exciting)</label>
           <label class="toggle"><input id="paused" type="checkbox"> Pause rendering</label>
         </div>
         <div class="actions">
@@ -324,6 +339,7 @@ import MeshBackdrop from './amlbg.js';
 
   const coverSeeds = ['aurora', 'ember', 'cobalt', 'orchid', 'citrus', 'tide', 'lumen'];
   let coverCursor = 0;
+  let customCover = false;
   let simulated = false;
   let simEnergy = [0, 0, 0, 0];
 
@@ -438,12 +454,15 @@ import MeshBackdrop from './amlbg.js';
   }
 
   function updateMeta(seed) {
-    const pair = MeshBackdrop.pairIndex(seed) + 1;
-    meta.innerHTML = '<strong>seed “' + seed + '”</strong> · pinch pair ' + pair + '/5<br>' +
+    const warp = backdrop.parameters.style === 'tvos'
+      ? 'warp shape ' + (MeshBackdrop.tvosShapeIndex(seed) + 1) + '/3'
+      : 'pinch pair ' + (MeshBackdrop.pairIndex(seed) + 1) + '/5';
+    meta.innerHTML = '<strong>seed “' + seed + '”</strong> · ' + warp + '<br>' +
       'drawable ' + canvas.width + '×' + canvas.height + ' · ' + backdrop.parameters.framesPerSecond + ' fps';
   }
 
   function applyCover(seed) {
+    customCover = false;
     const cover = makeCover(seed);
     const palette = MeshBackdrop.extractPalette(cover, 40);
     backdrop.setPalette(palette);
@@ -451,6 +470,23 @@ import MeshBackdrop from './amlbg.js';
     renderSwatches(palette);
     updateMeta(seed);
   }
+
+  document.querySelectorAll('[data-style]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const style = button.dataset.style;
+      document.querySelectorAll('[data-style]').forEach((item) => item.classList.toggle('active', item === button));
+      document.querySelectorAll('[data-only]').forEach((item) => { item.hidden = item.dataset.only !== style; });
+      backdrop.setParameters({ style });
+      if (!customCover) updateMeta(coverSeeds[coverCursor]);
+    });
+  });
+
+  document.querySelectorAll('[data-shading]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('[data-shading]').forEach((item) => item.classList.toggle('active', item === button));
+      backdrop.setParameters({ shading: button.dataset.shading });
+    });
+  });
 
   document.querySelectorAll('[data-motion]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -526,6 +562,7 @@ import MeshBackdrop from './amlbg.js';
     const url = URL.createObjectURL(file);
     const image = new Image();
     image.onload = () => {
+      customCover = true;
       const palette = MeshBackdrop.extractPalette(image, 40);
       backdrop.setPalette(palette);
       backdrop.setCover(image, file.name);

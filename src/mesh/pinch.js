@@ -4,7 +4,7 @@
 
 import { LANDSCAPE_GRID_DATA, PORTRAIT_GRID_DATA } from '../mesh/grids.js';
 import { clamp } from '../util/math.js';
-import { pairIndex } from '../util/seed.js';
+import { pairIndex, tvosShapeIndex } from '../util/seed.js';
 
 function subdivide(points, cells) {
     const width = 2 * cells + 1;
@@ -94,7 +94,17 @@ function subdivide(points, cells) {
 
   function makePinchMesh(landscape, seed, strength) {
     const pair = (landscape ? LANDSCAPE_GRID_DATA : PORTRAIT_GRID_DATA)[pairIndex(seed)];
-    const cells = landscape ? 8 : 5;
+    return buildPinchMesh(pair, landscape ? 8 : 5, strength, 2);
+  }
+
+  // The tvOS app ships three of the landscape grids and subdivides them once more.
+  const TVOS_GRIDS = [1, 3, 4];
+
+  function makeTvosPinchMesh(seed, strength) {
+    return buildPinchMesh(LANDSCAPE_GRID_DATA[TVOS_GRIDS[tvosShapeIndex(seed)]], 8, strength, 3);
+  }
+
+  function buildPinchMesh(pair, cells, strength, levels) {
     const s = clamp(strength == null ? 1 : strength, 0, 1);
     const controlPoints = function (data) {
       const count = (cells + 1) * (cells + 1);
@@ -111,7 +121,7 @@ function subdivide(points, cells) {
     let from = controlPoints(pair.from);
     let to = controlPoints(pair.to);
     let n = cells;
-    for (let level = 0; level < 2; level++) {
+    for (let level = 0; level < levels; level++) {
       from = subdivide(from, n);
       to = subdivide(to, n);
       n *= 2;
@@ -147,4 +157,4 @@ function subdivide(points, cells) {
     return { vertices: vertices, indices: indices, width: width };
   }
 
-export { subdivide, makePinchMesh };
+export { subdivide, makePinchMesh, makeTvosPinchMesh };

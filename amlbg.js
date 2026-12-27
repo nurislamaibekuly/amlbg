@@ -5,12 +5,13 @@ import { MeshBackdrop } from './src/core/backdrop.js';
 import { extractPalette, normalizePalette } from './src/util/palette.js';
 import { FALLBACK_PALETTE } from './src/scene/defaults.js';
 import { makePinchMesh } from './src/mesh/pinch.js';
-import { pairIndex, seedFromString } from './src/util/seed.js';
+import { pairIndex, seedFromString, tvosShapeIndex } from './src/util/seed.js';
 
 MeshBackdrop.extractPalette = extractPalette;
 MeshBackdrop.fallbackPalette = normalizePalette(FALLBACK_PALETTE);
 MeshBackdrop.makePinchMesh = makePinchMesh;
 MeshBackdrop.pairIndex = pairIndex;
+MeshBackdrop.tvosShapeIndex = tvosShapeIndex;
 MeshBackdrop.seedFromString = seedFromString;
 MeshBackdrop.version = '1.0.0';
 MeshBackdrop.default = MeshBackdrop;

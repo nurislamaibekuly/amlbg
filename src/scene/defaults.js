@@ -8,6 +8,8 @@ const FALLBACK_PALETTE = {
   };
 
   const DEFAULT_PARAMETERS = {
+    style: 'default',
+    shading: 'none',
     motion: 'auto',
     speed: 1,
     blurScale: 1,
@@ -22,6 +24,12 @@ const FALLBACK_PALETTE = {
     renderScale: 0.5
   };
 
+  // Applied over the defaults when a style is chosen. Values passed by the caller still win.
+  const STYLE_PARAMETERS = {
+    default: { blackScrim: 0.5, whiteScrim: 0.1 },
+    tvos: { blackScrim: 0.4, whiteScrim: 0.05 }
+  };
+
   const BLEND_SIZE = 512;
   const BLUR_DOWNSAMPLE = 4;
   const MAX_BLUR_RADIUS = 512;
@@ -30,4 +38,4 @@ const FALLBACK_PALETTE = {
   const transitionDuration = 0.8;
   const blurRadiusPointsPerSecond = 60;
 
-export { FALLBACK_PALETTE, DEFAULT_PARAMETERS, BLEND_SIZE, BLUR_DOWNSAMPLE, MAX_BLUR_RADIUS, instanceScrimStep, warpPeriodDivisor, transitionDuration, blurRadiusPointsPerSecond };
+export { FALLBACK_PALETTE, DEFAULT_PARAMETERS, STYLE_PARAMETERS, BLEND_SIZE, BLUR_DOWNSAMPLE, MAX_BLUR_RADIUS, instanceScrimStep, warpPeriodDivisor, transitionDuration, blurRadiusPointsPerSecond };

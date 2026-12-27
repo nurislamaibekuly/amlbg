@@ -13,12 +13,20 @@ function seedFromString(value) {
     return hash;
   }
 
-  function pairIndex(seed) {
+  function seedModulo(seed, count) {
     let value;
     if (typeof seed === 'bigint') value = seed;
     else if (typeof seed === 'string') value = seedFromString(seed);
     else value = BigInt(Math.trunc(Number(seed) || 0));
-    return Number(((value % 5n) + 5n) % 5n);
+    return Number(((value % count) + count) % count);
   }
 
-export { seedFromString, pairIndex };
+  function pairIndex(seed) {
+    return seedModulo(seed, 5n);
+  }
+
+  function tvosShapeIndex(seed) {
+    return seedModulo(seed, 3n);
+  }
+
+export { seedFromString, pairIndex, tvosShapeIndex };
